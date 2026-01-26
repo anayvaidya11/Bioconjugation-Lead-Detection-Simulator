@@ -1,6 +1,5 @@
 import streamlit as st
 import numpy as np
-import matplotlib.pyplot as plt
 
 st.set_page_config(
     page_title="Bioconjugation Lead Detection Simulator",
@@ -8,7 +7,7 @@ st.set_page_config(
 )
 
 # -----------------------------
-# Sidebar: User Input
+# Sidebar
 # -----------------------------
 st.sidebar.title("Simulation Controls")
 
@@ -32,52 +31,46 @@ def aggregation_to_color(strength):
     green = int(40 * (1 - strength))
     return np.array([red, green, blue])
 
-def draw_vial(color, size=120):
+def draw_vial(color, size=140):
     img = np.ones((size, size, 3), dtype=np.uint8) * 255
     center = size // 2
-    radius = size // 2 - 10
+    radius = size // 2 - 12
 
     for i in range(size):
         for j in range(size):
             d = np.sqrt((i-center)**2 + (j-center)**2)
             if d < radius:
-                shade = 1 - 0.3 * (d / radius)
-                noise = np.random.normal(0, 8, 3)
+                shade = 1 - 0.35 * (d / radius)
+                noise = np.random.normal(0, 6, 3)
                 pixel = color * shade + noise
                 img[i, j] = np.clip(pixel, 0, 255)
 
-    return img.astype(np.uint8)
+    return img
 
-def draw_reaction_scene(lead_ppb):
+def draw_reaction_scene_np(lead_ppb, size=420):
+    img = np.ones((size, size, 3), dtype=np.uint8) * 255
     strength = aggregation_strength(lead_ppb)
 
-    fig, ax = plt.subplots(figsize=(5,5))
-    ax.set_xlim(0, 10)
-    ax.set_ylim(0, 10)
-    ax.axis("off")
+    rng = np.random.default_rng(1)
+    center = size // 2
 
     # Gold nanoparticles
-    np.random.seed(1)
     for _ in range(12):
-        x = 5 + np.random.normal(0, 2 * (1 - strength))
-        y = 5 + np.random.normal(0, 2 * (1 - strength))
-        ax.scatter(x, y, s=300, color="gold", edgecolors="black")
-        ax.text(x, y - 0.6, "AuNP", fontsize=7, ha="center")
+        spread = int(120 * (1 - strength))
+        x = center + rng.integers(-spread, spread)
+        y = center + rng.integers(-spread, spread)
 
-        # Aptamer (thiol)
-        ax.plot([x, x], [y + 0.4, y + 1], color="black")
-        ax.text(x, y + 1.1, "-SH Aptamer", fontsize=6, ha="center")
+        rr, cc = np.ogrid[:size, :size]
+        mask = (rr - y)**2 + (cc - x)**2 < 18**2
+        img[mask] = [212, 175, 55]  # gold color
 
     # Lead ions
-    n_lead = int(lead_ppb / 10)
-    for _ in range(n_lead):
-        lx = np.random.uniform(1, 9)
-        ly = np.random.uniform(1, 9)
-        ax.scatter(lx, ly, s=40, color="purple")
-        ax.text(lx, ly - 0.3, "Pb²⁺", fontsize=6, ha="center")
+    for _ in range(int(lead_ppb / 10)):
+        x = rng.integers(40, size-40)
+        y = rng.integers(40, size-40)
+        img[y-3:y+3, x-3:x+3] = [150, 50, 150]  # purple Pb²⁺
 
-    ax.set_title("Bioconjugation & Aggregation Reaction", fontsize=12)
-    return fig
+    return img
 
 # -----------------------------
 # Main Layout
@@ -86,7 +79,9 @@ st.title("AptiSense: Gold–Thiol Bioconjugation Lead Detection Simulator")
 
 strength = aggregation_strength(lead_ppb)
 color = aggregation_to_color(strength)
+
 vial_img = draw_vial(color)
+reaction_img = draw_reaction_scene_np(lead_ppb)
 
 # Status
 if lead_ppb < 15:
@@ -99,7 +94,6 @@ else:
     status = "CONTAMINATED"
     st.error("Water Status: CONTAMINATED")
 
-# Layout columns
 col1, col2, col3 = st.columns([1.2, 1.5, 1])
 
 with col1:
@@ -109,12 +103,12 @@ with col1:
     **Thiolated DNA Aptamers (-SH)**  
     **Lead Ions (Pb²⁺)**  
 
-    Aptamers bind Pb²⁺ selectively, inducing aggregation of AuNPs.
+    Pb²⁺ binding induces AuNP aggregation, producing a colorimetric shift.
     """)
 
 with col2:
-    fig = draw_reaction_scene(lead_ppb)
-    st.pyplot(fig)
+    st.subheader("Bioconjugation & Aggregation")
+    st.image(reaction_img, use_column_width=True)
 
 with col3:
     st.subheader("Colorimetric Output")
@@ -127,6 +121,6 @@ with col3:
 
 st.markdown("---")
 st.caption(
-    "This simulation models gold–thiol bioconjugation, lead-induced aptamer binding, "
+    "Simulation of gold–thiol bioconjugation, aptamer-mediated Pb²⁺ binding, "
     "nanoparticle aggregation, and plasmonic colorimetric response."
 )

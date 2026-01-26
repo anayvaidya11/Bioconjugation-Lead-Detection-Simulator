@@ -1,5 +1,6 @@
 import streamlit as st
 import numpy as np
+import matplotlib.pyplot as plt
 
 st.set_page_config(
     page_title="Bioconjugation Lead Detection Simulator",
@@ -7,13 +8,13 @@ st.set_page_config(
 )
 
 # -----------------------------
-# Sidebar
+# Sidebar: User Input
 # -----------------------------
 st.sidebar.title("Simulation Controls")
 
 lead_ppb = st.sidebar.slider(
     "Lead Concentration (ppb)",
-    min_value=5,
+    min_value=0,
     max_value=500,
     value=50,
     step=5
@@ -26,51 +27,58 @@ def aggregation_strength(lead_ppb):
     return np.clip((lead_ppb / 500) ** 0.8, 0, 1)
 
 def aggregation_to_color(strength):
+    # Map strength to a color gradient from blue (low) to red (high)
     red = int(255 * (1 - strength))
     blue = int(255 * strength)
     green = int(40 * (1 - strength))
     return np.array([red, green, blue])
 
-def draw_vial(color, size=140):
+def draw_vial(color, size=120):
     img = np.ones((size, size, 3), dtype=np.uint8) * 255
     center = size // 2
-    radius = size // 2 - 12
+    radius = size // 2 - 10
 
     for i in range(size):
         for j in range(size):
             d = np.sqrt((i-center)**2 + (j-center)**2)
             if d < radius:
-                shade = 1 - 0.35 * (d / radius)
-                noise = np.random.normal(0, 6, 3)
+                shade = 1 - 0.3 * (d / radius)
+                noise = np.random.normal(0, 8, 3)
                 pixel = color * shade + noise
                 img[i, j] = np.clip(pixel, 0, 255)
 
-    return img
+    return img.astype(np.uint8)
 
-def draw_reaction_scene_np(lead_ppb, size=420):
-    img = np.ones((size, size, 3), dtype=np.uint8) * 255
+def draw_reaction_scene(lead_ppb):
     strength = aggregation_strength(lead_ppb)
 
-    rng = np.random.default_rng(1)
-    center = size // 2
+    fig, ax = plt.subplots(figsize=(5,5))
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+    ax.axis("off")
 
     # Gold nanoparticles
+    np.random.seed(1)
     for _ in range(12):
-        spread = int(120 * (1 - strength))
-        x = center + rng.integers(-spread, spread)
-        y = center + rng.integers(-spread, spread)
+        x = 5 + np.random.normal(0, 2 * (1 - strength))
+        y = 5 + np.random.normal(0, 2 * (1 - strength))
+        ax.scatter(x, y, s=300, color="gold", edgecolors="black")
+        ax.text(x, y - 0.6, "AuNP", fontsize=7, ha="center")
 
-        rr, cc = np.ogrid[:size, :size]
-        mask = (rr - y)**2 + (cc - x)**2 < 18**2
-        img[mask] = [212, 175, 55]  # gold color
+        # Aptamer (thiol)
+        ax.plot([x, x], [y + 0.4, y + 1], color="black")
+        ax.text(x, y + 1.1, "-SH Aptamer", fontsize=6, ha="center")
 
     # Lead ions
-    for _ in range(int(lead_ppb / 10)):
-        x = rng.integers(40, size-40)
-        y = rng.integers(40, size-40)
-        img[y-3:y+3, x-3:x+3] = [150, 50, 150]  # purple Pb²⁺
+    n_lead = int(lead_ppb / 10)
+    for _ in range(n_lead):
+        lx = np.random.uniform(1, 9)
+        ly = np.random.uniform(1, 9)
+        ax.scatter(lx, ly, s=40, color="purple")
+        ax.text(lx, ly - 0.3, "Pb²⁺", fontsize=6, ha="center")
 
-    return img
+    ax.set_title("Bioconjugation & Aggregation Reaction", fontsize=12)
+    return fig
 
 # -----------------------------
 # Main Layout
@@ -79,21 +87,23 @@ st.title("AptiSense: Gold–Thiol Bioconjugation Lead Detection Simulator")
 
 strength = aggregation_strength(lead_ppb)
 color = aggregation_to_color(strength)
-
 vial_img = draw_vial(color)
-reaction_img = draw_reaction_scene_np(lead_ppb)
 
-# Status
-if lead_ppb < 15:
+# Status logic with new category
+if lead_ppb < 10:
     status = "CLEAN"
-    st.success("Water Status: CLEAN")
-elif lead_ppb < 50:
+    st.success("Water Status: CLEAN (below WHO guideline)")
+elif lead_ppb < 15:
     status = "BORDERLINE"
-    st.warning("Water Status: BORDERLINE")
-else:
+    st.warning("Water Status: BORDERLINE (10–15 ppb, above WHO but below EPA action level)")
+elif lead_ppb < 100:
     status = "CONTAMINATED"
-    st.error("Water Status: CONTAMINATED")
+    st.error("Water Status: CONTAMINATED (≥ EPA action level of 15 ppb)") 
+else:
+    status = "SEVERELY CONTAMINATED"
+    st.error("Water Status: SEVERELY CONTAMINATED (very high lead levels)")
 
+# Layout columns
 col1, col2, col3 = st.columns([1.2, 1.5, 1])
 
 with col1:
@@ -103,12 +113,12 @@ with col1:
     **Thiolated DNA Aptamers (-SH)**  
     **Lead Ions (Pb²⁺)**  
 
-    Pb²⁺ binding induces AuNP aggregation, producing a colorimetric shift.
+    Aptamers bind Pb²⁺ selectively, inducing aggregation of AuNPs.
     """)
 
 with col2:
-    st.subheader("Bioconjugation & Aggregation")
-    st.image(reaction_img, use_column_width=True)
+    fig = draw_reaction_scene(lead_ppb)
+    st.pyplot(fig)
 
 with col3:
     st.subheader("Colorimetric Output")
@@ -121,6 +131,8 @@ with col3:
 
 st.markdown("---")
 st.caption(
-    "Simulation of gold–thiol bioconjugation, aptamer-mediated Pb²⁺ binding, "
-    "nanoparticle aggregation, and plasmonic colorimetric response."
+    "This simulation models gold–thiol bioconjugation, lead-induced aptamer binding, "
+    "nanoparticle aggregation, and plasmonic colorimetric response.\n\n"
+    "WHO guideline for lead in drinking water is ~10 ppb, and the EPA action level is 15 ppb (action may be required when exceeded)."
 )
+

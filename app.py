@@ -82,7 +82,7 @@ def draw_reaction_scene(lead_ppb):
 # -----------------------------
 # Main Layout
 # -----------------------------
-st.title("🧬 Gold–Thiol Bioconjugation Lead Detection Simulator")
+st.title("AptiSense: Gold–Thiol Bioconjugation Lead Detection Simulator")
 
 strength = aggregation_strength(lead_ppb)
 color = aggregation_to_color(strength)
